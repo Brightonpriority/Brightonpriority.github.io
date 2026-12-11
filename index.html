@@ -150,7 +150,7 @@ function render(){
   const m=location.hash.match(/^#agent-(.+)$/);
   if(m)renderAgent(m[1]);else renderBoard();
   document.getElementById('app').prepend(topbar());
-  if(skipped){document.getElementById('app').append(h('div',{class:'hint',style:'text-align:center;padding:0 16px 24px'},skipped+' baris data dilewati karena tanggal (harus yyyy-mm-dd) atau nilai tidak valid.'))}
+  if(skipped){document.getElementById('app').append(h('div',{class:'hint',style:'text-align:center;padding:0 16px 24px'},skipped+' baris data dilewati ('+skipMsgs.join('; ')+(skipped>skipMsgs.length?'; ...':'')+'). Format tanggal yang aman: yyyy-mm-dd.'))}
 }
 function renderBoard(){
   const app=document.getElementById('app');
@@ -316,27 +316,40 @@ function adminPanel(){
     prev,add,clear,err,h('div',{class:'form',style:'margin-top:14px'},h('div',null,h('label',null,'Tambah agent ke papan'),newAg,addAg)),state.tx.length?tx:null);
 }
 const SHEET_CSV_URL='https://docs.google.com/spreadsheets/d/1ZaqYHqOnVTkApfSo3QG0mdC3Kh1MhKL_JGQkRVIRc18/gviz/tq?tqx=out:csv&headers=1'; // tempel link "Publish to web" (CSV) dari Google Sheet di sini
-let skipped=0;
+let skipped=0,skipMsgs=[];
 function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';rows.push(r);r=[]}else c+=ch}if(c!==''||r.length){r.push(c);rows.push(r)}return rows}
 function okDate(d){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);if(!m)return false;const x=new Date(+m[1],+m[2]-1,+m[3]);return x.getFullYear()===+m[1]&&x.getMonth()===+m[2]-1&&x.getDate()===+m[3]}
 function mode(v){const x=v.trim().toLowerCase();return x==='jual'?'Jual':x==='sewa'?'Sewa':v.trim()}
 function toState(text){return fromRows(parseCSV(text))}
+function normDate(d){
+  if(okDate(d))return d;
+  const m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(d);
+  if(!m)return null;
+  const a=+m[1],b=+m[2],y=+m[3];
+  let day,mon;
+  if(a>12&&b<=12){day=a;mon=b}else if(b>12&&a<=12){mon=a;day=b}else return 'ambigu';
+  const iso=y+'-'+String(mon).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+  return okDate(iso)?iso:null;
+}
 function fromRows(all){
-  const rows=all.filter(r=>r.some(c=>String(c).trim()));
-  const hd=(rows.shift()||[]).map(x=>x.trim().toLowerCase());
+  const num=[],rows=[];
+  all.forEach((r,n)=>{if(r.some(c=>String(c).trim())){rows.push(r);num.push(n+1)}});
+  num.shift();
+  const hd=(rows.shift()||[]).map(x=>String(x).trim().toLowerCase());
   const ix=k=>hd.indexOf(k);
   const iA=ix('agent'),iD=ix('tanggal'),iV=ix('nilai'),iT=ix('jenis'),iL=ix('lokasi'),iN=ix('transaksi')>=0?ix('transaksi'):ix('keterangan'),iK=ix('kantor');
   if(iA<0||iD<0||iV<0)throw new Error('Kolom wajib: tanggal, agent, nilai');
-  const tx=[],agents=[],offices={};skipped=0;
+  const tx=[],agents=[],offices={};skipped=0;skipMsgs=[];
   rows.forEach((r,i)=>{
     const g=k=>k<0?'':(r[k]||'').trim();
     const agent=g(iA),date=g(iD),raw=g(iV);
     if(agent&&g(iK))offices[agent.toLowerCase()]=g(iK);
-    if(!agent){skipped++;return}
+    if(!agent){skipped++;if(skipMsgs.length<5)skipMsgs.push('baris '+num[i]+': nama agent kosong');return}
     if(!date&&!raw){agents.push(agent);return}
     const v=Number(raw.replace(/[.,]\d{1,2}$/,'').replace(/\D/g,''));
-    if(!okDate(date)||!v){skipped++;return}
-    tx.push({id:'r'+i,agent,date,value:v,type:g(iT)||'Lainnya',loc:g(iL),note:mode(g(iN))});
+    const nd=normDate(date);
+    if(!nd||nd==='ambigu'||!v){skipped++;if(skipMsgs.length<5)skipMsgs.push('baris '+num[i]+(nd==='ambigu'?': tanggal "'+date+'" ambigu (hari atau bulan dulu?)':!nd?': tanggal "'+date+'" tidak dikenali':': nilai kosong atau bukan angka'));return}
+    tx.push({id:'r'+i,agent,date:nd,value:v,type:g(iT)||'Lainnya',loc:g(iL),note:mode(g(iN))});
   });
   return {sample:false,agents,offices,tx};
 }

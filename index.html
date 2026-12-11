@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Plus Jakarta
 .wrap.wide{max-width:1100px}
 h1{font-size:24px;margin:0 0 2px;font-weight:800}
 .sub{color:var(--muted);font-size:13px;margin:0 0 16px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
 .tile{background:var(--card);border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .tile .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700}
 .tile .v{font-size:24px;font-weight:800;margin-top:2px}
@@ -73,7 +73,7 @@ tr.clickable{cursor:pointer}tr.clickable:hover{background:#fafbfc}
 .tag{font-size:12px;background:var(--accent2);color:var(--text);border-radius:999px;padding:2px 10px;font-weight:600}
 .dval{font-weight:800;font-size:17px;color:var(--text)}
 .cal td.n{white-space:nowrap}
-@media(max-width:520px){.agc{min-width:120px;gap:6px}.av{display:none}.cal td.wk{min-width:130px}.podium{grid-template-columns:1fr}.pod.r1{order:-1}.tiles{grid-template-columns:1fr 1fr}.tile.red,.tile.last{grid-column:1/-1}}
+@media(max-width:520px){.agc{min-width:120px;gap:6px}.av{display:none}.cal td.wk{min-width:130px}.podium{grid-template-columns:1fr}.pod.r1{order:-1}.tiles{grid-template-columns:1fr 1fr}.tile.last{grid-column:1/-1}}
 .hdrwrap{background:#f5b800;padding-top:env(safe-area-inset-top,0px)}
 .hdr{display:block;width:100%;height:auto;}
 .ttl{background:#fff;border-bottom:4px solid var(--accent)}
@@ -224,7 +224,7 @@ function renderCal(app){
     wrap.append(h('div',{class:'tbl'},h('div',{class:'empty'},'Belum ada closing bulan ini. Siapa yang closing pertama?')));
   }else{
     const head=h('tr',null,h('th',null,'Agent'),
-      ['I','II','III','IV'].map((r,i)=>h('th',{class:i===cw?'cur':''},'Minggu '+r,h('div',{class:'psm'},ranges[i]+(i===cw?' \u00b7 sekarang':'')))),
+      ['I','II','III','IV'].map((r,i)=>h('th',{class:i===cw?'cur':''},'Minggu '+r)),
       h('th',{class:'n'},'Total bulan ini'),h('th',{class:'n'},'Bulan lalu'));
     const body=rows.map((r,ri)=>h('tr',null,
       h('td',{class:'ag'},agentCell(r,ri,ui.metric==='count'?rows[0].n:rows[0].sum)),
@@ -232,7 +232,6 @@ function renderCal(app){
       h('td',{class:'n hl'},r.n?r.n+'x \u00b7 '+short(r.sum):'-'),
       h('td',{class:'n psm'},r.hn?r.hn+'x \u00b7 '+short(r.hs):'-')));
     wrap.append(h('div',{class:'cal'},h('table',null,h('thead',null,head),h('tbody',null,body))));
-    wrap.append(h('div',{class:'hint'},'Minggu dihitung dari tanggal akad: 1-7, 8-14, 15-21, 22-akhir bulan. Urutan baris: '+(ui.metric==='count'?'jumlah closing':'total nilai')+' bulan ini. Hanya agent yang sudah closing bulan ini yang tampil. Klik nama agent untuk detail.'));
   }
   if(canEdit)wrap.append(adminPanel());
   app.append(wrap);
@@ -252,7 +251,7 @@ function hero(n,tot,rows,prev){
   const act=rows.filter(r=>r.n).length;
   const pt=prev.reduce((a,t)=>a+t.value,0);
   const t=(k,v,c,sub)=>h('div',{class:'tile'+(c?' '+c:'')},h('div',{class:'k'},k),h('div',{class:'v'},v),sub?h('div',{class:'psm'},sub):null);
-  return h('div',{class:'tiles'},t('Total nilai '+MN[ui.m],short(tot),'red'),t('Jumlah closing',n),t('Agent closing',act),t('Bulan lalu \u00b7 '+MN[(ui.m+11)%12],prev.length?short(pt):'-','last',prev.length+' closing'));
+  return h('div',{class:'tiles'},t('Jumlah closing',n,'red'),t('Agent closing',act),t('Bulan lalu \u00b7 '+MN[(ui.m+11)%12],prev.length+' closing','last'));
 }
 function topbar(){return h('div',{class:'hdrwrap'},h('img',{class:'hdr',src:HEADER_SRC,alt:'Brighton - Semua Kebutuhan Properti Ada di Brighton'}),h('div',{class:'ttl'},h('div',{class:'ttlin'},h('b',null,'Leaderboard Closing Brighton Priority'))))}
 function offOf(n){return (state.offices||{})[n.trim().toLowerCase()]||''}

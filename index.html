@@ -88,7 +88,9 @@ tr.clickable{cursor:pointer}tr.clickable:hover{background:#fafbfc}
 .seg{flex-wrap:wrap}
 @media(max-width:520px){.seg button{padding:7px 10px;font-size:13px}}
 .login{max-width:420px;text-align:center;padding-top:40px}.login h1{font-size:22px}
-.pwin{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:14px 0 4px;background:#fff;color:var(--text)}
+.pwwrap{position:relative;margin:14px 0 4px}
+.pwin{width:100%;padding:12px 104px 12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:0;background:#fff;color:var(--text)}
+.pwtog{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:8px;cursor:pointer;text-decoration:underline}
 .btn{width:100%;margin-top:10px;background:var(--accent);color:#14161a;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;cursor:pointer}.btn:disabled{opacity:.5}
 .err{color:#b3261e;font-size:13px;margin-top:8px;min-height:18px}
 .out{color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer}
@@ -405,9 +407,12 @@ async function load(){
 }
 const API_URL='https://script.google.com/macros/s/AKfycbwiOhDUGC__Vl1NxdZOM3uZc9D6moMsmJ7oFuTM8eqHyucX0BdhshHf0y6ZTjLHH6yc/exec'; // alamat Web app dari Apps Script (diakhiri /exec). Kosong = tanpa password.
 const PW_KEY='lb_pw';
+const MAKS_HARI=7;        // setelah sekian hari, wajib ketik password lagi
+const CEK_MENIT=10;       // selama halaman terbuka, password dicek ulang kira-kira tiap sekian menit
 let authed=false;
 function getPw(){try{return localStorage.getItem(PW_KEY)||''}catch(e){return ''}}
-function setPw(v){try{if(v)localStorage.setItem(PW_KEY,v);else localStorage.removeItem(PW_KEY)}catch(e){}}
+function setPw(v){try{if(v){localStorage.setItem(PW_KEY,v);localStorage.setItem('lb_t',String(Date.now()))}else{localStorage.removeItem(PW_KEY);localStorage.removeItem('lb_t')}}catch(e){}}
+function sessionExpired(){try{const t=+localStorage.getItem('lb_t');return !t||Date.now()-t>MAKS_HARI*864e5}catch(e){return false}}
 function callAPI(pw){
   return new Promise((res,rej)=>{
     const cb='ap'+Date.now();
@@ -420,40 +425,72 @@ function callAPI(pw){
     document.head.appendChild(sc);
   });
 }
-async function tryLogin(pw){
+let lastCheck=0,chkTimer=null,lastSig='';
+async function tryLogin(pw,fresh){
   const r=await callAPI(pw);
   if(!r||!r.ok){if(r&&r.error&&r.error!=='salah')throw new Error(r.error);return false}
-  state=fromRows(r.rows);authed=true;setPw(pw);render();return true;
+  state=fromRows(r.rows);authed=true;
+  if(fresh)setPw(pw);               // waktu login hanya diperbarui saat password diketik sendiri
+  lastSig=JSON.stringify(r.rows);lastCheck=Date.now();
+  if(!chkTimer)scheduleCheck();
+  render();return true;
 }
-function logout(){
+function forceLogin(msg){
   authed=false;setPw('');state={sample:false,agents:[],offices:{},tx:[]};
+  if(chkTimer){clearTimeout(chkTimer);chkTimer=null}
   if(location.hash)location.hash='';
-  showLogin();
+  showLogin(msg);
 }
+function logout(){forceLogin('')}
+// jeda diacak 90%-110% supaya ratusan halaman tidak memanggil server di detik yang sama
+function scheduleCheck(){
+  if(chkTimer)clearTimeout(chkTimer);
+  chkTimer=setTimeout(async()=>{await recheck();if(authed)scheduleCheck()},CEK_MENIT*60000*(0.9+Math.random()*0.2));
+}
+async function recheck(){
+  if(!authed)return;
+  lastCheck=Date.now();
+  const pw=getPw();
+  if(!pw){forceLogin('');return}
+  if(sessionExpired()){forceLogin('Sesi sudah berakhir. Masukkan password lagi.');return}
+  try{
+    const r=await callAPI(pw);
+    if(!authed)return;
+    if(r&&r.ok){
+      const sig=JSON.stringify(r.rows);
+      if(sig!==lastSig){lastSig=sig;const y=window.scrollY;state=fromRows(r.rows);render();window.scrollTo(0,y)}
+    }else if(r&&r.error==='salah'){forceLogin('Password sudah diganti. Masukkan password yang baru.')}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&authed&&Date.now()-lastCheck>60000)recheck()});
 function showLogin(msg){
   const app=document.getElementById('app');
   app.replaceChildren();
   const inp=h('input',{type:'password',placeholder:'Password',autocomplete:'current-password',class:'pwin'});
+  const tog=h('button',{type:'button',class:'pwtog'},'Tampilkan');
+  tog.addEventListener('click',()=>{const show=inp.type==='password';inp.type=show?'text':'password';tog.textContent=show?'Sembunyikan':'Tampilkan';inp.focus()});
+  const wrapPw=h('div',{class:'pwwrap'},inp,tog);
   const err=h('div',{class:'err'},msg||'');
   const btn=h('button',{class:'btn'},'Buka');
   const go=async()=>{
     const pw=inp.value.trim();if(!pw)return;
     btn.disabled=true;err.textContent='';
     try{
-      if(!(await tryLogin(pw))){err.textContent='Password salah.';btn.disabled=false;inp.select()}
+      if(!(await tryLogin(pw,true))){err.textContent='Password salah.';btn.disabled=false;inp.select()}
     }catch(e){err.textContent='Gagal: '+e.message;btn.disabled=false}
   };
   btn.addEventListener('click',go);
   inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
-  app.append(topbar(),h('div',{class:'wrap login'},h('h1',null,'Masukkan password'),h('div',{class:'sub'},'Halaman ini hanya untuk tim Brighton Priority Group.'),inp,btn,err));
+  app.append(topbar(),h('div',{class:'wrap login'},h('h1',null,'Masukkan password'),h('div',{class:'sub'},'Halaman ini hanya untuk tim Brighton Priority Group.'),wrapPw,btn,err));
   setTimeout(()=>inp.focus(),0);
 }
 async function boot(){
   const pw=getPw();
   if(!pw){showLogin();return}
+  if(sessionExpired()){setPw('');showLogin('Sesi sudah berakhir. Masukkan password lagi.');return}
   document.getElementById('app').textContent='Memuat data...';
   try{
-    if(!(await tryLogin(pw))){setPw('');showLogin('Password sudah diganti. Masukkan password yang baru.')}
+    if(!(await tryLogin(pw,false))){setPw('');showLogin('Password sudah diganti. Masukkan password yang baru.')}
   }catch(e){showLogin('Gagal memuat: '+e.message)}
 }
 window.addEventListener('hashchange',render);

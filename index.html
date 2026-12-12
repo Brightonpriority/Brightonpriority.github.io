@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<title>Leaderboard Closing Brighton Priority</title>
+<title>Leaderboard Closing Brighton Priority Group</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -78,13 +78,20 @@ tr.clickable{cursor:pointer}tr.clickable:hover{background:#fafbfc}
 .hdr{display:block;width:100%;height:auto;}
 .ttl{background:#fff;border-bottom:4px solid var(--accent)}
 .ttlin{max-width:1100px;margin:0 auto;padding:12px 16px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.ttlin b{font-size:clamp(14px,3.8vw,32px);font-weight:800;line-height:1.2;white-space:nowrap}
+.ttlin b{font-size:clamp(12px,3.6vw,32px);font-weight:800;line-height:1.2;white-space:nowrap}
 .ofc{font-size:12px;color:var(--muted);line-height:1.3}
 .mtitle{font-size:22px;font-weight:800;margin:4px 0 12px}
 .md{font-style:normal;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:1px}
 .md.jual{background:var(--accent);color:#14161a}.md.sewa{background:#fff;border:1px solid #14161a;color:#14161a}
 .chip b{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.chip .pv{color:var(--text);white-space:nowrap}.chip .md{margin-left:0}
 .srt{align-self:center;color:var(--muted);font-size:13px;font-weight:600}
+.seg{flex-wrap:wrap}
+@media(max-width:520px){.seg button{padding:7px 10px;font-size:13px}}
+.login{max-width:420px;text-align:center;padding-top:40px}.login h1{font-size:22px}
+.pwin{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:14px 0 4px;background:#fff;color:var(--text)}
+.btn{width:100%;margin-top:10px;background:var(--accent);color:#14161a;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;cursor:pointer}.btn:disabled{opacity:.5}
+.err{color:#b3261e;font-size:13px;margin-top:8px;min-height:18px}
+.out{color:var(--muted);font-size:13px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
 <body>
@@ -148,9 +155,11 @@ function seg(opts,cur,fn){
 }
 function slug(s){return s.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 function render(){
+  if(API_URL&&!authed)return;
   const m=location.hash.match(/^#agent-(.+)$/);
   if(m)renderAgent(m[1]);else renderBoard();
   document.getElementById('app').prepend(topbar());
+  if(API_URL)document.getElementById('app').append(h('div',{class:'hint',style:'text-align:center;padding:0 16px 28px'},h('a',{class:'out',href:'#',onclick:e=>{e.preventDefault();logout()}},'Keluar')));
   if(skipped){document.getElementById('app').append(h('div',{class:'hint',style:'text-align:center;padding:0 16px 24px'},skipped+' baris data dilewati ('+skipMsgs.join('; ')+(skipped>skipMsgs.length?'; ...':'')+'). Format tanggal yang aman: yyyy-mm-dd.'))}
 }
 function renderBoard(){
@@ -205,10 +214,12 @@ function renderCal(app){
     mine.forEach(t=>weeks[weekOf(+t.date.slice(8,10))].push(t));
     weeks.forEach(w=>w.sort((a,b)=>a.date.localeCompare(b.date)));
     const hp=prev.filter(t=>t.agent.trim().toLowerCase()===k);
-    return {name:n,office:(state.offices||{})[k]||'',weeks,n:mine.length,sum:mine.reduce((s,t)=>s+t.value,0),hn:hp.length,hs:hp.reduce((s,t)=>s+t.value,0)};
+    let last='',lastDate='';
+    mine.forEach(t=>{const sq=t.seq!=null?t.seq:state.tx.indexOf(t);const key=t.date+'|'+String(sq).padStart(6,'0');if(key>last){last=key;lastDate=t.date}});
+    return {name:n,office:(state.offices||{})[k]||'',last,lastDate,weeks,n:mine.length,sum:mine.reduce((s,t)=>s+t.value,0),hn:hp.length,hs:hp.reduce((s,t)=>s+t.value,0)};
   });
   for(let i=rows.length-1;i>=0;i--)if(!rows[i].n)rows.splice(i,1);
-  rows.sort(ui.metric==='count'?(a,b)=>b.n-a.n||b.sum-a.sum||a.name.localeCompare(b.name):(a,b)=>b.sum-a.sum||b.n-a.n||a.name.localeCompare(b.name));
+  rows.sort(ui.metric==='new'?(a,b)=>(a.last<b.last?1:a.last>b.last?-1:0)||b.sum-a.sum||a.name.localeCompare(b.name):ui.metric==='count'?(a,b)=>b.n-a.n||b.sum-a.sum||a.name.localeCompare(b.name):(a,b)=>b.sum-a.sum||b.n-a.n||a.name.localeCompare(b.name));
   const now=new Date();
   const cw=(now.getFullYear()===y&&now.getMonth()===m)?weekOf(now.getDate()):-1;
   const lastD=new Date(y,m+1,0).getDate();
@@ -219,7 +230,7 @@ function renderCal(app){
   if(state.sample)wrap.append(h('div',{class:'banner'},'Ini data contoh. Isi SHEET_CSV_URL di file index.html untuk memakai data Google Sheet.'));
   
   wrap.append(h('div',{class:'mtitle'},'Closing '+MN[m]+' '+y));
-  wrap.append(h('div',{class:'bar'},h('span',{class:'srt'},'Urutkan berdasarkan'),seg([['value','Nominal transaksi'],['count','Jumlah closing']],ui.metric,k=>{ui.metric=k;render()})));
+  wrap.append(h('div',{class:'bar'},h('span',{class:'srt'},'Urutkan berdasarkan'),seg([['value','Nominal transaksi'],['count','Jumlah closing'],['new','Terbaru']],ui.metric,k=>{ui.metric=k;render()})));
   if(!rows.length){
     wrap.append(h('div',{class:'tbl'},h('div',{class:'empty'},'Belum ada closing bulan ini. Siapa yang closing pertama?')));
   }else{
@@ -227,7 +238,7 @@ function renderCal(app){
       ['I','II','III','IV'].map((r,i)=>h('th',{class:i===cw?'cur':''},'Minggu '+r)),
       h('th',{class:'n'},'Total bulan ini'),h('th',{class:'n'},'Bulan lalu'));
     const body=rows.map((r,ri)=>h('tr',null,
-      h('td',{class:'ag'},agentCell(r,ri,ui.metric==='count'?rows[0].n:rows[0].sum)),
+      h('td',{class:'ag'},agentCell(r,ri,ui.metric==='count'?Math.max(...rows.map(x=>x.n)):Math.max(...rows.map(x=>x.sum)))),
       r.weeks.map((w,i)=>h('td',{class:'wk'+(i===cw?' cur':'')},w.map(t=>h('div',{class:'chip',title:full(t.value)},h('b',null,h('span',{class:'pv'},short(t.value)),t.note?h('i',{class:'md '+t.note.toLowerCase()},t.note):null),h('span',null,t.type+(t.loc?' \u00b7 '+t.loc:'')))))),
       h('td',{class:'n hl'},r.n?r.n+'x \u00b7 '+short(r.sum):'-'),
       h('td',{class:'n psm'},r.hn?r.hn+'x \u00b7 '+short(r.hs):'-')));
@@ -241,11 +252,11 @@ function hue(s){let x=0;for(const c of s)x+=c.charCodeAt(0);return x}
 function initials(n){const p=n.trim().split(/\s+/);return ((p[0]||'')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase()}
 function avatar(n){const e=h('div',{class:'av'},initials(n));e.style.background=PAL[hue(n)%PAL.length];return e}
 function agentCell(r,i,max){
-  const medal=r.sum>0&&i<3?['gold','silver','bronze'][i]:'';
+  const medal=ui.metric!=='new'&&r.sum>0&&i<3?['gold','silver','bronze'][i]:'';
   const fill=h('i');fill.style.width=(max?Math.round((ui.metric==='count'?r.n:r.sum)/max*100):0)+'%';
   return h('a',{class:'agc',href:'#agent-'+slug(r.name)},
     h('div',{class:'rkn '+medal},r.sum>0?i+1:'-'),avatar(r.name),
-    h('div',{class:'agt'},h('div',{class:'hl'},r.name),r.office?h('div',{class:'ofc'},r.office):null,h('div',{class:'bar2'},fill),h('div',{class:'psm'},r.n?r.n+' closing':'Belum closing')));
+    h('div',{class:'agt'},h('div',{class:'hl'},r.name),r.office?h('div',{class:'ofc'},r.office):null,h('div',{class:'bar2'},fill),h('div',{class:'psm'},r.n?(ui.metric==='new'?'Terakhir '+new Date(r.lastDate+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' \u00b7 ':'')+r.n+' closing':'Belum closing')));
 }
 function hero(n,tot,rows,prev){
   const act=rows.filter(r=>r.n).length;
@@ -253,7 +264,7 @@ function hero(n,tot,rows,prev){
   const t=(k,v,c,sub)=>h('div',{class:'tile'+(c?' '+c:'')},h('div',{class:'k'},k),h('div',{class:'v'},v),sub?h('div',{class:'psm'},sub):null);
   return h('div',{class:'tiles'},t('Jumlah closing',n,'red'),t('Agent closing',act),t('Bulan lalu \u00b7 '+MN[(ui.m+11)%12],prev.length+' closing','last'));
 }
-function topbar(){return h('div',{class:'hdrwrap'},h('img',{class:'hdr',src:HEADER_SRC,alt:'Brighton - Semua Kebutuhan Properti Ada di Brighton'}),h('div',{class:'ttl'},h('div',{class:'ttlin'},h('b',null,'Leaderboard Closing Brighton Priority'))))}
+function topbar(){return h('div',{class:'hdrwrap'},h('img',{class:'hdr',src:HEADER_SRC,alt:'Brighton - Semua Kebutuhan Properti Ada di Brighton'}),h('div',{class:'ttl'},h('div',{class:'ttlin'},h('b',null,'Leaderboard Closing Brighton Priority Group'))))}
 function offOf(n){return (state.offices||{})[n.trim().toLowerCase()]||''}
 function renderAgent(sl){
   const app=document.getElementById('app');
@@ -316,7 +327,7 @@ function adminPanel(){
       h('div',null,h('label',null,'Nilai transaksi (Rp)'),val)),
     prev,add,clear,err,h('div',{class:'form',style:'margin-top:14px'},h('div',null,h('label',null,'Tambah agent ke papan'),newAg,addAg)),state.tx.length?tx:null);
 }
-const SHEET_CSV_URL='https://docs.google.com/spreadsheets/d/1ZaqYHqOnVTkApfSo3QG0mdC3Kh1MhKL_JGQkRVIRc18/gviz/tq?tqx=out:csv&headers=1'; // tempel link "Publish to web" (CSV) dari Google Sheet di sini
+const SHEET_CSV_URL=''; // tempel link "Publish to web" (CSV) dari Google Sheet di sini
 let skipped=0,skipMsgs=[];
 function parseCSV(t){const rows=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';rows.push(r);r=[]}else c+=ch}if(c!==''||r.length){r.push(c);rows.push(r)}return rows}
 function okDate(d){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);if(!m)return false;const x=new Date(+m[1],+m[2]-1,+m[3]);return x.getFullYear()===+m[1]&&x.getMonth()===+m[2]-1&&x.getDate()===+m[3]}
@@ -350,7 +361,7 @@ function fromRows(all){
     const v=Number(raw.replace(/[.,]\d{1,2}$/,'').replace(/\D/g,''));
     const nd=normDate(date);
     if(!nd||nd==='ambigu'||!v){skipped++;if(skipMsgs.length<5)skipMsgs.push('baris '+num[i]+(nd==='ambigu'?': tanggal "'+date+'" ambigu (hari atau bulan dulu?)':!nd?': tanggal "'+date+'" tidak dikenali':': nilai kosong atau bukan angka'));return}
-    tx.push({id:'r'+i,agent,date:nd,value:v,type:g(iT)||'Lainnya',loc:g(iL),note:mode(g(iN))});
+    tx.push({id:'r'+i,seq:i,agent,date:nd,value:v,type:g(iT)||'Lainnya',loc:g(iL),note:mode(g(iN))});
   });
   return {sample:false,agents,offices,tx};
 }
@@ -392,8 +403,61 @@ async function load(){
     app.replaceChildren(h('div',{class:'wrap'},h('div',{class:'empty'},'Gagal memuat data. Coba refresh halaman.',h('div',{class:'hint'},'Detail: '+(e&&e.message||e)))));
   }
 }
+const API_URL='https://script.google.com/macros/s/AKfycbwiOhDUGC__Vl1NxdZOM3uZc9D6moMsmJ7oFuTM8eqHyucX0BdhshHf0y6ZTjLHH6yc/exec'; // alamat Web app dari Apps Script (diakhiri /exec). Kosong = tanpa password.
+const PW_KEY='lb_pw';
+let authed=false;
+function getPw(){try{return localStorage.getItem(PW_KEY)||''}catch(e){return ''}}
+function setPw(v){try{if(v)localStorage.setItem(PW_KEY,v);else localStorage.removeItem(PW_KEY)}catch(e){}}
+function callAPI(pw){
+  return new Promise((res,rej)=>{
+    const cb='ap'+Date.now();
+    const sc=document.createElement('script');
+    const clean=()=>{clearTimeout(timer);delete window[cb];sc.remove()};
+    const timer=setTimeout(()=>{clean();rej(new Error('waktu habis'))},20000);
+    window[cb]=r=>{clean();res(r)};
+    sc.onerror=()=>{clean();rej(new Error('server tidak bisa dihubungi'))};
+    sc.src=API_URL+(API_URL.indexOf('?')<0?'?':'&')+'callback='+cb+'&pw='+encodeURIComponent(pw);
+    document.head.appendChild(sc);
+  });
+}
+async function tryLogin(pw){
+  const r=await callAPI(pw);
+  if(!r||!r.ok){if(r&&r.error&&r.error!=='salah')throw new Error(r.error);return false}
+  state=fromRows(r.rows);authed=true;setPw(pw);render();return true;
+}
+function logout(){
+  authed=false;setPw('');state={sample:false,agents:[],offices:{},tx:[]};
+  if(location.hash)location.hash='';
+  showLogin();
+}
+function showLogin(msg){
+  const app=document.getElementById('app');
+  app.replaceChildren();
+  const inp=h('input',{type:'password',placeholder:'Password',autocomplete:'current-password',class:'pwin'});
+  const err=h('div',{class:'err'},msg||'');
+  const btn=h('button',{class:'btn'},'Buka');
+  const go=async()=>{
+    const pw=inp.value.trim();if(!pw)return;
+    btn.disabled=true;err.textContent='';
+    try{
+      if(!(await tryLogin(pw))){err.textContent='Password salah.';btn.disabled=false;inp.select()}
+    }catch(e){err.textContent='Gagal: '+e.message;btn.disabled=false}
+  };
+  btn.addEventListener('click',go);
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')go()});
+  app.append(topbar(),h('div',{class:'wrap login'},h('h1',null,'Masukkan password'),h('div',{class:'sub'},'Halaman ini hanya untuk tim Brighton Priority Group.'),inp,btn,err));
+  setTimeout(()=>inp.focus(),0);
+}
+async function boot(){
+  const pw=getPw();
+  if(!pw){showLogin();return}
+  document.getElementById('app').textContent='Memuat data...';
+  try{
+    if(!(await tryLogin(pw))){setPw('');showLogin('Password sudah diganti. Masukkan password yang baru.')}
+  }catch(e){showLogin('Gagal memuat: '+e.message)}
+}
 window.addEventListener('hashchange',render);
-if(SHEET_CSV_URL){document.getElementById('app').textContent='Memuat data...';load()}else{render()}
+if(API_URL){boot()}else if(SHEET_CSV_URL){document.getElementById('app').textContent='Memuat data...';load()}else{render()}
 </script>
 </body>
 </html>

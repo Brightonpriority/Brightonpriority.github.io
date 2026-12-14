@@ -407,7 +407,7 @@ async function load(){
 }
 const API_URL='https://script.google.com/macros/s/AKfycbwiOhDUGC__Vl1NxdZOM3uZc9D6moMsmJ7oFuTM8eqHyucX0BdhshHf0y6ZTjLHH6yc/exec'; // alamat Web app dari Apps Script (diakhiri /exec). Kosong = tanpa password.
 const PW_KEY='lb_pw';
-const MAKS_HARI=7;        // setelah sekian hari, wajib ketik password lagi
+const MAKS_HARI=5;        // setelah sekian hari, wajib ketik password lagi (berlaku untuk semua password)
 const CEK_MENIT=10;       // selama halaman terbuka, password dicek ulang kira-kira tiap sekian menit
 let authed=false;
 function getPw(){try{return localStorage.getItem(PW_KEY)||''}catch(e){return ''}}

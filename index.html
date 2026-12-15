@@ -413,7 +413,7 @@ let authed=false;
 function getPw(){try{return localStorage.getItem(PW_KEY)||''}catch(e){return ''}}
 function setPw(v){try{if(v){localStorage.setItem(PW_KEY,v);localStorage.setItem('lb_t',String(Date.now()))}else{localStorage.removeItem(PW_KEY);localStorage.removeItem('lb_t')}}catch(e){}}
 function sessionExpired(){try{const t=+localStorage.getItem('lb_t');return !t||Date.now()-t>MAKS_HARI*864e5}catch(e){return false}}
-function callAPI(pw){
+function callJSONP(pw){
   return new Promise((res,rej)=>{
     const cb='ap'+Date.now();
     const sc=document.createElement('script');
@@ -424,6 +424,21 @@ function callAPI(pw){
     sc.src=API_URL+(API_URL.indexOf('?')<0?'?':'&')+'callback='+cb+'&pw='+encodeURIComponent(pw);
     document.head.appendChild(sc);
   });
+}
+// Cara 1: fetch tanpa cookie (tidak terganggu akun Google yang sedang login di browser).
+// Cara 2 (cadangan): script tag. Kalau keduanya gagal, pesan error memuat keduanya.
+async function callAPI(pw){
+  const errs=[];
+  try{
+    const ctl=new AbortController();
+    const t=setTimeout(()=>ctl.abort(),12000);
+    const r=await fetch(API_URL+(API_URL.indexOf('?')<0?'?':'&')+'pw='+encodeURIComponent(pw),{credentials:'omit',cache:'no-store',signal:ctl.signal});
+    clearTimeout(t);
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return await r.json();
+  }catch(e){errs.push('cara 1: '+(e&&e.name==='AbortError'?'waktu habis':(e&&e.message||e)))}
+  try{return await callJSONP(pw)}
+  catch(e){errs.push('cara 2: '+(e&&e.message||e));throw new Error(errs.join(' | '))}
 }
 let lastCheck=0,chkTimer=null,lastSig='';
 async function tryLogin(pw,fresh){
